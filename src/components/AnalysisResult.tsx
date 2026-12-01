@@ -93,7 +93,7 @@ export default function AnalysisResultView({ result, isDemo = false }: Props) {
       </Section>
 
       {/* Avoid presenting an unreadable document as requiring no action. */}
-      {!isDemo && result.partiallyIllegible && result.actions.length === 0 && (
+      {!isDemo && result.partiallyIllegible && (
         <p role="alert" className="mt-6 rounded-xl border border-amber-300 bg-amber-100 p-4 text-sm text-amber-950">
           {language === "pt"
             ? "Não foi possível verificar todas as instruções e advertências. Consulte o documento original e obtenha uma cópia legível antes de agir ou utilizar o produto ou equipamento."
