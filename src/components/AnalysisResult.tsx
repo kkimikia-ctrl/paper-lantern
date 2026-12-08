@@ -19,6 +19,7 @@ export default function AnalysisResultView({ result, isDemo = false }: Props) {
   // Conteúdo localizado — sem nova chamada à API
   const loc = result.translations[language];
   const hasDeadlines = result.deadlines.length > 0;
+  const todayJst = new Date(Date.now() + 9 * 60 * 60 * 1000).toISOString().slice(0, 10);
   const disclaimerKey = isDemo ? "analysis.aiDisclaimerDemo" : "analysis.aiDisclaimer";
 
   return (
@@ -54,6 +55,7 @@ export default function AnalysisResultView({ result, isDemo = false }: Props) {
                   <p className="text-xs text-amber-700/60 font-mono mt-0.5" lang="ja">
                     {d.dateRaw}
                   </p>
+                  {!isDemo && <DeadlineStatus date={d.dateIso} today={todayJst} language={language} />}
                 </div>
                 <RefBadge refId={d.referenceId} />
               </li>
@@ -216,4 +218,16 @@ function RefBadge({ refId }: { refId: number }) {
       {refId}
     </a>
   );
+}
+
+function DeadlineStatus({ date, today, language }: { date: string | null | undefined; today: string; language: "pt" | "en" | "tl" }) {
+  const parsed = date && /^\d{4}-\d{2}-\d{2}$/.test(date) ? new Date(date + "T00:00:00Z") : null;
+  const valid = parsed && Number.isFinite(parsed.getTime()) && parsed.toISOString().slice(0, 10) === date;
+  const status = !valid || !date ? "unknown" : date < today ? "past" : date === today ? "today" : "future";
+  const messages = {
+    pt: { unknown: "Data incerta. Confira o original.", past: "A data indicada já passou. Se houver uma obrigação pendente, confirme com o emissor.", today: "A data indicada é hoje (Japão). Confira o original.", future: "Data futura (horário do Japão)." },
+    en: { unknown: "Uncertain date. Check the original.", past: "The indicated date has passed. If an obligation remains outstanding, check with the issuer.", today: "The indicated date is today (Japan). Check the original.", future: "Future date (Japan time)." },
+    tl: { unknown: "Hindi tiyak ang petsa. Suriin ang orihinal.", past: "Lumipas na ang nakasaad na petsa. Kung may natitirang obligasyon, makipag-ugnayan sa nagbigay ng dokumento.", today: "Ngayong araw ang nakasaad na petsa (Japan). Suriin ang orihinal.", future: "Petsa sa hinaharap (oras sa Japan)." },
+  };
+  return <p className={`mt-2 text-xs font-medium ${status === "past" || status === "today" ? "text-amber-900" : "text-neutral-600"}`}>{messages[language][status]}</p>;
 }
