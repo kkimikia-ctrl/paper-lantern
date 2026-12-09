@@ -37,6 +37,15 @@ export default function AnalysisResultView({ result, isDemo = false }: Props) {
         </p>
       </header>
 
+      {/* Highlight explicit warning vocabulary, not a definitive urgency classification. */}
+      {!isDemo && result.references.some(r => r.confidence === "ok" && /供給停止|給水停止|送電停止|差押え|差し押さえ|強制執行|退去強制|督促状|最終催告/.test(r.japaneseText)) && (
+        <aside className="rounded-xl border border-amber-300 bg-amber-50 p-4 text-sm text-amber-950">
+          <p className="font-semibold">{language === "pt" ? "Atenção: possível aviso importante" : language === "tl" ? "Pansin: posibleng mahalagang abiso" : "Attention: possible important notice"}</p>
+          <p className="mt-1">{language === "pt" ? "Foram identificados termos de advertência. Confira as condições e referências abaixo; isso não confirma que uma medida será aplicada." : language === "tl" ? "May natukoy na mga salitang babala. Suriin ang mga kondisyon at sanggunian; hindi ito kumpirmasyon na ipatutupad ang isang hakbang." : "Warning terms were detected. Check the conditions and references below; this does not confirm that any measure will be taken."}</p>
+          <div className="mt-2 flex gap-2 flex-wrap">{result.references.filter(r => r.confidence === "ok" && /供給停止|給水停止|送電停止|差押え|差し押さえ|強制執行|退去強制|督促状|最終催告/.test(r.japaneseText)).map(r => <RefBadge key={r.id} refId={r.id} />)}</div>
+        </aside>
+      )}
+
       {/* Prazos */}
       <Section title={t("analysis.deadlines")} empty={!hasDeadlines} emptyMsg={t("analysis.noDeadlines")}>
         <ul className="space-y-2">
