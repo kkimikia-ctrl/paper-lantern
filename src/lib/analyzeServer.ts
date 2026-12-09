@@ -91,6 +91,7 @@ export async function analyzeRequest(request: Request): Promise<Response> {
       }),
     };
     const generate = (name: string, requestOptions = options) => fetch(`https://generativelanguage.googleapis.com/v1beta/models/${name}:generateContent`, requestOptions);
+    let usedModel = model;
     let response: Response | undefined;
     try {
       response = await generate(model);
@@ -103,6 +104,7 @@ export async function analyzeRequest(request: Request): Promise<Response> {
       const fallback = JSON.parse(String(options.body));
       delete fallback.generationConfig.responseJsonSchema;
       fallback.systemInstruction.parts.push({ text: `Return JSON matching this contract: ${JSON.stringify(responseJsonSchema)}` });
+      usedModel = "gemini-flash-lite-latest";
       response = await generate("gemini-flash-lite-latest", { ...options, signal: AbortSignal.timeout(26_000), body: JSON.stringify(fallback) });
     }
     // Never forward provider messages (they can contain credentials/input details).
@@ -113,6 +115,14 @@ export async function analyzeRequest(request: Request): Promise<Response> {
       return fail("PROVIDER_UNAVAILABLE", 502);
     }
     const envelope: unknown = await response.json();
+    const usage = (envelope as { usageMetadata?: Record<string, unknown> }).usageMetadata;
+    const counts: Record<string, number> = {};
+    for (const field of ["promptTokenCount", "candidatesTokenCount", "thoughtsTokenCount", "cachedContentTokenCount", "totalTokenCount"]) {
+      const value = usage?.[field];
+      if (typeof value === "number" && Number.isSafeInteger(value) && value >= 0) counts[field] = value;
+    }
+    // Numeric provider usage only; never log image, document text, or credentials.
+    console.info("analysis_usage", JSON.stringify({ model: usedModel, ...counts }));
     const candidates = (envelope as { candidates?: { finishReason?: string; content?: { parts?: { text?: string; thought?: boolean }[] } }[] }).candidates;
     const candidate = candidates?.[0];
     if (candidate?.finishReason !== "STOP") return fail("MODEL_RESPONSE_INVALID", 422);

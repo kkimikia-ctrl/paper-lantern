@@ -19,6 +19,7 @@ export default function AnalysisResultView({ result, isDemo = false }: Props) {
   // Conteúdo localizado — sem nova chamada à API
   const loc = result.translations[language];
   const hasDeadlines = result.deadlines.length > 0;
+  const todayJst = new Date(Date.now() + 9 * 60 * 60 * 1000).toISOString().slice(0, 10);
   const disclaimerKey = isDemo ? "analysis.aiDisclaimerDemo" : "analysis.aiDisclaimer";
 
   return (
@@ -35,6 +36,15 @@ export default function AnalysisResultView({ result, isDemo = false }: Props) {
           {loc.summary}
         </p>
       </header>
+
+      {/* Highlight explicit warning vocabulary, not a definitive urgency classification. */}
+      {!isDemo && result.references.some(r => r.confidence === "ok" && /供給停止|給水停止|送電停止|差押え|差し押さえ|強制執行|退去強制|督促状|最終催告/.test(r.japaneseText)) && (
+        <aside className="rounded-xl border border-amber-300 bg-amber-50 p-4 text-sm text-amber-950">
+          <p className="font-semibold">{language === "pt" ? "Atenção: possível aviso importante" : language === "tl" ? "Pansin: posibleng mahalagang abiso" : "Attention: possible important notice"}</p>
+          <p className="mt-1">{language === "pt" ? "Foram identificados termos de advertência. Confira as condições e referências abaixo; isso não confirma que uma medida será aplicada." : language === "tl" ? "May natukoy na mga salitang babala. Suriin ang mga kondisyon at sanggunian; hindi ito kumpirmasyon na ipatutupad ang isang hakbang." : "Warning terms were detected. Check the conditions and references below; this does not confirm that any measure will be taken."}</p>
+          <div className="mt-2 flex gap-2 flex-wrap">{result.references.filter(r => r.confidence === "ok" && /供給停止|給水停止|送電停止|差押え|差し押さえ|強制執行|退去強制|督促状|最終催告/.test(r.japaneseText)).map(r => <RefBadge key={r.id} refId={r.id} />)}</div>
+        </aside>
+      )}
 
       {/* Prazos */}
       <Section title={t("analysis.deadlines")} empty={!hasDeadlines} emptyMsg={t("analysis.noDeadlines")}>
@@ -54,6 +64,7 @@ export default function AnalysisResultView({ result, isDemo = false }: Props) {
                   <p className="text-xs text-amber-700/60 font-mono mt-0.5" lang="ja">
                     {d.dateRaw}
                   </p>
+                  {!isDemo && <DeadlineStatus date={d.dateIso} today={todayJst} language={language} />}
                 </div>
                 <RefBadge refId={d.referenceId} />
               </li>
@@ -92,11 +103,24 @@ export default function AnalysisResultView({ result, isDemo = false }: Props) {
         </ul>
       </Section>
 
+      {/* Avoid presenting an unreadable document as requiring no action. */}
+      {!isDemo && result.partiallyIllegible && (
+        <p role="alert" className="mt-6 rounded-xl border border-amber-300 bg-amber-100 p-4 text-sm text-amber-950">
+          {language === "pt"
+            ? "Não foi possível verificar todas as instruções e advertências. Consulte o documento original e obtenha uma cópia legível antes de agir ou utilizar o produto ou equipamento."
+            : language === "tl"
+              ? "Hindi nasuri ang lahat ng tagubilin at babala. Suriin ang orihinal na dokumento at kumuha ng malinaw na kopya bago kumilos o gumamit ng produkto o kagamitan."
+              : "Not all instructions and warnings could be verified. Check the original document and obtain a legible copy before taking action or using the product or equipment."}
+        </p>
+      )}
+
       {/* Ações / Checklist */}
-      <ActionChecklist
-        actions={loc.actions}
-        referenceIds={result.actions.map((a) => a.referenceId)}
-      />
+      {(isDemo || !result.partiallyIllegible || result.actions.length > 0) && (
+        <ActionChecklist
+          actions={loc.actions}
+          referenceIds={result.actions.map((a) => a.referenceId)}
+        />
+      )}
 
       {/* Referências */}
       <ReferenceList
@@ -203,4 +227,16 @@ function RefBadge({ refId }: { refId: number }) {
       {refId}
     </a>
   );
+}
+
+function DeadlineStatus({ date, today, language }: { date: string | null | undefined; today: string; language: "pt" | "en" | "tl" }) {
+  const parsed = date && /^\d{4}-\d{2}-\d{2}$/.test(date) ? new Date(date + "T00:00:00Z") : null;
+  const valid = parsed && Number.isFinite(parsed.getTime()) && parsed.toISOString().slice(0, 10) === date;
+  const status = !valid || !date ? "unknown" : date < today ? "past" : date === today ? "today" : "future";
+  const messages = {
+    pt: { unknown: "Data incerta. Confira o original.", past: "A data indicada já passou. Se houver uma obrigação pendente, confirme com o emissor.", today: "A data indicada é hoje (Japão). Confira o original.", future: "Data futura (horário do Japão)." },
+    en: { unknown: "Uncertain date. Check the original.", past: "The indicated date has passed. If an obligation remains outstanding, check with the issuer.", today: "The indicated date is today (Japan). Check the original.", future: "Future date (Japan time)." },
+    tl: { unknown: "Hindi tiyak ang petsa. Suriin ang orihinal.", past: "Lumipas na ang nakasaad na petsa. Kung may natitirang obligasyon, makipag-ugnayan sa nagbigay ng dokumento.", today: "Ngayong araw ang nakasaad na petsa (Japan). Suriin ang orihinal.", future: "Petsa sa hinaharap (oras sa Japan)." },
+  };
+  return <p className={`mt-2 text-xs font-medium ${status === "past" || status === "today" ? "text-amber-900" : "text-neutral-600"}`}>{messages[language][status]}</p>;
 }
